@@ -1,0 +1,76 @@
+const express = require("express")
+const mongoose = require("mongoose")
+const app = express()
+app.use(express.json())
+
+mongoose.connect("mongodb://127.0.0.1:27017/ecommCatalogCombined")
+
+// nested schema (variants)
+const variantSchema = new mongoose.Schema({
+    color:String,
+    size:String,
+    price:Number,
+    stock:Number
+})
+
+const productSchema = new mongoose.Schema({
+    name:String,
+    category:String,
+    brand:String,
+    specifications:{
+        material:String,
+        weight:String,
+        warranty:String
+    },
+    variants:[variantSchema]
+})
+
+const Product = mongoose.model("Product", productSchema)
+
+// ================ CRUD =================
+
+// Create
+app.post("/products", async(req,res)=>{
+    const p = await Product.create(req.body)
+    res.status(201).json(p)
+})
+
+// Read All + FILTER + SEARCH + PAGINATION
+// example:
+// /products?category=Footwear&brand=Nike&min=1000&max=5000&search=running&page=1&limit=5
+app.get("/products", async(req,res)=>{
+    const {category,brand,min,max,search,page=1,limit=10} = req.query
+
+    let filter = {}
+
+    if(category) filter.category = category
+    if(brand) filter.brand = brand
+    if(min && max) filter["variants.price"] = { $gte:Number(min), $lte:Number(max) }
+    if(search) filter.name = { $regex:search, $options:"i" }
+
+    const data = await Product.find(filter)
+                     .skip((page-1)*limit)
+                     .limit(Number(limit))
+
+    res.json(data)
+})
+
+// Read One
+app.get("/products/:id", async(req,res)=>{
+    const p = await Product.findById(req.params.id)
+    p?res.json(p):res.status(404).json({msg:"Product not found"})
+})
+
+// Update
+app.put("/products/:id", async(req,res)=>{
+    const p = await Product.findByIdAndUpdate(req.params.id, req.body, {new:true})
+    p?res.json(p):res.status(404).json({msg:"Product not found"})
+})
+
+// Delete
+app.delete("/products/:id", async(req,res)=>{
+    await Product.findByIdAndDelete(req.params.id)
+    res.json({msg:"Deleted"})
+})
+
+app.listen(3000, ()=>console.log("server running http://localhost:3000"))
